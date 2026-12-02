@@ -49,6 +49,7 @@ class TestSchedulerSamplingMaskValidation(CustomTestCase):
                     bootstrap_room=9,
                 )
                 req = MagicMock(return_sampling_mask=True, return_logprob=False)
+                req.sampling_distribution_samples = 0
                 with (
                     patch(
                         "sglang.srt.managers.scheduler.BeamCoordinator.request_beam_width",

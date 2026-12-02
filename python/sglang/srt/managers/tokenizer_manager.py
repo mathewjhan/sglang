@@ -22,6 +22,7 @@ import json
 import logging
 import os
 import pickle
+import secrets
 import signal
 import socket
 import sys
@@ -180,6 +181,10 @@ from sglang.srt.runtime_context import (
     get_spec,
 )
 from sglang.srt.sampling.custom_logit_processor import supports_sampling_mask
+from sglang.srt.sampling.distribution_samples import (
+    DISTRIBUTION_SAMPLE_KEYS,
+    encode_distribution_samples,
+)
 from sglang.srt.sampling.sampling_mask import SamplingMaskChunk
 from sglang.srt.sampling.sampling_params import SamplingParams
 from sglang.srt.sampling.watermarking.core import (
@@ -191,6 +196,7 @@ from sglang.srt.server_args import (
     PortArgs,
     ServerArgs,
 )
+from sglang.srt.true_on_policy import resolve_true_on_policy_runtime_policy
 from sglang.srt.utils import (
     configure_gc_warning,
     freeze_gc,
@@ -1720,6 +1726,17 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
 
         # Build return object
         if isinstance(obj, GenerateReqInput):
+            distribution_seed = 0
+            if obj.sampling_distribution_samples:
+                if resolve_true_on_policy_runtime_policy(self.server_args).enabled:
+                    raise ValueError(
+                        "sampling_distribution_samples does not support true-on-policy sampling"
+                    )
+                distribution_seed = (
+                    secrets.randbits(63)
+                    if sampling_params.sampling_seed is None
+                    else sampling_params.sampling_seed ^ 0x4D435343
+                )
             session_params = (
                 SessionParams(**obj.session_params) if obj.session_params else None
             )
@@ -1742,6 +1759,8 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
                 top_logprobs_num=obj.top_logprobs_num,
                 token_ids_logprob=obj.token_ids_logprob,
                 return_sampling_mask=obj.return_sampling_mask,
+                sampling_distribution_samples=obj.sampling_distribution_samples,
+                sampling_distribution_seed=distribution_seed,
                 sampling_logprobs_mode=obj.sampling_logprobs_mode or "selected",
                 return_flat_raw_top_logprobs=obj.return_flat_raw_top_logprobs,
                 stream=obj.stream,
@@ -2890,6 +2909,17 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
                         recv_obj.finished_reasons[i],
                     )
 
+                if (
+                    state.obj.sampling_distribution_samples
+                    and recv_obj.finished_reasons[i] is not None
+                ):
+                    meta_info["output_sampling_distribution_samples"] = (
+                        encode_distribution_samples(
+                            state.obj.sampling_distribution_samples,
+                            state.customized_info_accumulated,
+                        )
+                    )
+
                 # Add multimodal prompt token counts only for requests that
                 # actually consumed them, so plain-text meta_info stays unchanged.
                 image_tokens_list = getattr(recv_obj, "image_tokens", None)
@@ -3148,6 +3178,12 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
     ) -> None:
         """Accumulate metadata; subclasses may use finish_reason for terminal data."""
         for key, values in customized_info.items():
+            if key in DISTRIBUTION_SAMPLE_KEYS:
+                if state.obj.sampling_distribution_samples:
+                    state.customized_info_accumulated.setdefault(key, []).extend(
+                        values[index]
+                    )
+                continue
             self._accumulate_request_meta_info(
                 meta_info,
                 state,

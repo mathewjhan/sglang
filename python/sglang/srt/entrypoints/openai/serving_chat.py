@@ -1131,6 +1131,8 @@ class OpenAIServingChat(OpenAIServingBase):
                 "with --trust-request-chat-template to permit it."
             )
 
+        if request.sampling_distribution_samples and not request.return_meta_info:
+            return "sampling_distribution_samples requires return_meta_info=true."
         if request.return_sampling_mask and not request.return_meta_info:
             return "return_sampling_mask requires return_meta_info=true."
 
@@ -1399,6 +1401,7 @@ class OpenAIServingChat(OpenAIServingBase):
             top_logprobs_num=request.top_logprobs or 0,
             return_sampling_mask=request.return_sampling_mask,
             sampling_logprobs_mode=request.sampling_logprobs_mode,
+            sampling_distribution_samples=request.sampling_distribution_samples,
             stream=request.stream,
             return_text_in_logprobs=True,
             return_flat_raw_output_top_logprobs=request.return_flat_raw_output_top_logprobs,

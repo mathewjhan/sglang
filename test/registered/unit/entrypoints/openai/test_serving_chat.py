@@ -944,6 +944,7 @@ class ServingChatTestCase(CustomTestCase):
 
             self.basic_req.return_sampling_mask = True
             self.basic_req.sampling_logprobs_mode = "support"
+            self.basic_req.sampling_distribution_samples = 3
             self.basic_req.return_indexer_topk = True
             self.basic_req.return_outputs_via_store = True
             self.basic_req.replay_layer_splits = [12, 24]
@@ -953,6 +954,10 @@ class ServingChatTestCase(CustomTestCase):
             self.assertFalse(adapted.stream)
             self.assertTrue(adapted.return_sampling_mask)
             self.assertEqual(adapted.sampling_logprobs_mode, "support")
+            self.assertEqual(
+                adapted.sampling_distribution_samples,
+                3,
+            )
             self.assertTrue(adapted.return_indexer_topk)
             self.assertTrue(adapted.return_outputs_via_store)
             self.assertEqual(adapted.replay_layer_splits, [12, 24])
@@ -1832,16 +1837,20 @@ class ServingChatTestCase(CustomTestCase):
                 self.chat._convert_to_internal_request(req, self.fastapi_request)
 
     def test_validate_request_rejects_sampling_mask_without_meta_info(self):
-        req = ChatCompletionRequest(
-            model="x",
-            messages=[{"role": "user", "content": "Hi?"}],
-            return_sampling_mask=True,
-        )
-
-        self.assertEqual(
-            self.chat._validate_request(req),
-            "return_sampling_mask requires return_meta_info=true.",
-        )
+        for field, value in (
+            ("return_sampling_mask", True),
+            ("sampling_distribution_samples", 3),
+        ):
+            with self.subTest(field=field):
+                req = ChatCompletionRequest(
+                    model="x",
+                    messages=[{"role": "user", "content": "Hi?"}],
+                    **{field: value},
+                )
+                self.assertEqual(
+                    self.chat._validate_request(req),
+                    f"{field} requires return_meta_info=true.",
+                )
 
     def test_validate_request_rejects_indexer_topk_without_meta_info(self):
         req = ChatCompletionRequest(

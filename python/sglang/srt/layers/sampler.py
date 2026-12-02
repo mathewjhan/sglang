@@ -21,7 +21,11 @@ from sglang.srt.layers.logits_processor import (
 from sglang.srt.layers.logprob_processor import (
     OutputLogprobProcessor,
 )
+from sglang.srt.managers.auxiliary_output import append_auxiliary_output
 from sglang.srt.runtime_context import get_exec, get_parallel, get_server_args
+from sglang.srt.sampling.distribution_samples import (
+    DistributionSamplesOutput,
+)
 from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
 from sglang.srt.sampling.sampling_params import TOP_K_ALL
 from sglang.srt.true_on_policy import resolve_true_on_policy_runtime_policy
@@ -173,6 +177,11 @@ class Sampler(nn.Module):
             logprob_logits: Optional pre-watermark logits for returned log probabilities.
         """
         logits = logits_output.next_token_logits
+        collect_distribution = any(sampling_info.sampling_distribution_samples or [])
+        if collect_distribution and self.use_log_softmax_logprob:
+            raise ValueError(
+                "sampling_distribution_samples does not support true-on-policy sampling"
+            )
         maybe_detect_nan(logits, "sampler: next_token_logits")
         _trace_e2e_sampler(
             "forward_enter",
@@ -331,6 +340,51 @@ class Sampler(nn.Module):
         self._sync_token_ids_across_tp(batch_next_token_ids, sampling_info)
         _trace_e2e_sampler("token_sync_returned")
 
+        if collect_distribution:
+            if sampling_info.is_all_greedy:
+                sampling_mask_capture = _SamplingMaskCapture(
+                    weights=torch.ones_like(
+                        batch_next_token_ids[:, None], dtype=torch.float32
+                    ),
+                    token_ids=batch_next_token_ids[:, None],
+                    selected_weight=None,
+                    batch_rows=torch.arange(
+                        len(sampling_info), device=batch_next_token_ids.device
+                    ),
+                )
+            if sampling_mask_capture is None:
+                raise ValueError(
+                    "The sampling backend cannot return sampling_distribution_samples"
+                )
+            capture = sampling_mask_capture
+            output = DistributionSamplesOutput.from_probs(
+                weights=capture.weights[:, None, :],
+                counts=sampling_info.sampling_distribution_samples,
+                seeds=sampling_info.sampling_distribution_seeds,
+                positions=positions,
+                token_ids=None
+                if capture.token_ids is None
+                else capture.token_ids[:, None, :],
+                batch_rows=capture.batch_rows,
+            )
+            logits_output.auxiliary_device_output = append_auxiliary_output(
+                logits_output.auxiliary_device_output, output
+            )
+            if return_sampling_mask:
+                rows = sampling_mask_batch_indices
+                capture = sampling_mask_capture
+                capture_indices = torch.searchsorted(capture.batch_rows, rows)
+                sampling_mask_capture = _SamplingMaskCapture(
+                    weights=capture.weights[capture_indices],
+                    token_ids=None
+                    if capture.token_ids is None
+                    else capture.token_ids[capture_indices],
+                    selected_weight=None
+                    if capture.selected_weight is None
+                    else capture.selected_weight[capture_indices],
+                    batch_rows=rows,
+                )
+
         if return_sampling_mask:
             assert sampling_mask_batch_indices is not None
             if sampling_info.is_all_greedy:
@@ -368,9 +422,22 @@ class Sampler(nn.Module):
 
         Used for standard sampling with flashinfer/pytorch backends.
         Handles both simple (direct multinomial) and complex (top-k/top-p/min-p) cases.
-        Capture work is performed only when return_sampling_mask is enabled.
+        Capture weights only for sampling masks or independent distribution draws.
         """
         capture_rows = sampling_info.sampling_mask_batch_indices
+        if any(sampling_info.sampling_distribution_samples or []):
+            masks = sampling_info.return_sampling_masks or [False] * len(sampling_info)
+            capture_rows = torch.tensor(
+                [
+                    i
+                    for i, (count, mask) in enumerate(
+                        zip(sampling_info.sampling_distribution_samples, masks)
+                    )
+                    if count or mask
+                ],
+                device=probs.device,
+                dtype=torch.long,
+            )
         return_sampling_mask = capture_rows is not None
         sampling_mask_capture = None
         if return_sampling_mask:
@@ -481,6 +548,8 @@ class Sampler(nn.Module):
                     positions,
                     return_filtered_probs=return_sampling_mask,
                     max_top_k=sampling_info.max_top_k,
+                    compact_filtered_probs=sampling_info.sampling_mask_batch_indices
+                    is None,
                 )
                 if return_sampling_mask:
                     (
@@ -791,6 +860,7 @@ def top_k_top_p_min_p_sampling_from_probs_torch(
     *,
     return_filtered_probs: bool = False,
     max_top_k: Optional[int] = None,
+    compact_filtered_probs: bool = False,
 ):
     """
     A top-k, top-p and min-p sampling implementation with native pytorch operations.
@@ -802,6 +872,7 @@ def top_k_top_p_min_p_sampling_from_probs_torch(
     the selected weights.
 
     max_top_k, when given, must be >= every value in top_ks.
+    compact_filtered_probs preserves the compact sampling path when capturing draws.
     """
     # The top-k mask below zeroes every column at rank >= top_k, so the max_top_k
     # leading columns carry all the mass that survives and sorting only those is
@@ -812,7 +883,7 @@ def top_k_top_p_min_p_sampling_from_probs_torch(
         max_top_k is not None
         and max_top_k < probs.shape[-1]
         and sampling_seed is None
-        and not return_filtered_probs
+        and (not return_filtered_probs or compact_filtered_probs)
     ):
         probs_sort, probs_idx = torch.topk(probs, k=max_top_k, dim=-1, sorted=True)
     else:

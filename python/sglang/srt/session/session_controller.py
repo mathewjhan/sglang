@@ -312,6 +312,8 @@ class Session:
             top_logprobs_num=req.top_logprobs_num,
             token_ids_logprob=req.token_ids_logprob,
             return_sampling_mask=req.return_sampling_mask,
+            sampling_distribution_samples=req.sampling_distribution_samples,
+            sampling_distribution_seed=req.sampling_distribution_seed,
             sampling_logprobs_mode=req.sampling_logprobs_mode,
             vocab_size=vocab_size,
             eos_token_ids=eos_token_ids,

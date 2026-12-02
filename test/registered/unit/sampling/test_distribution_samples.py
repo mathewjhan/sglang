@@ -1,0 +1,261 @@
+"""Independent sampling and committed response metadata, without a model."""
+
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import msgspec
+import numpy as np
+import pybase64
+import torch
+
+from sglang.srt.managers.auxiliary_output import CommittedTokens
+from sglang.srt.managers.io_struct import GenerateReqInput, TokenizedGenerateReqInput
+from sglang.srt.sampling.distribution_samples import (
+    DISTRIBUTION_SAMPLE_KEYS,
+    DistributionSamplesOutput,
+    encode_distribution_samples,
+    sample_distribution,
+)
+from sglang.srt.sampling.sampling_params import SamplingParams
+from sglang.test.ci.ci_register import register_cpu_ci
+from sglang.test.test_utils import CustomTestCase
+
+register_cpu_ci(est_time=10, suite="base-a-test-cpu")
+
+
+class TestDistributionSamples(CustomTestCase):
+    def test_sampler_preserves_generation_and_uses_filtered_probabilities(self):
+        from sglang.srt.layers import sampler as sampler_module
+        from sglang.srt.layers.logits_processor import LogitsProcessorOutput
+        from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+
+        sampler = sampler_module.Sampler.__new__(sampler_module.Sampler)
+        torch.nn.Module.__init__(sampler)
+        sampler.use_log_softmax_logprob = False
+        sampler.enable_deterministic = True
+        sampler.use_ascend_backend = False
+        sampler.tp_sync_group = None
+        sampler.sampling_mask_max_tokens = 4
+        logits = torch.tensor(
+            [[1.0, 0.0, 2.0, -1.0], [0.0, -1.0, 2.0, 1.0], [0.0, 2.0, 1.0, -1.0]]
+        )
+        for top_k, top_p, min_p, collect_support, seeded in (
+            (4, 1.0, 0.0, False, False),
+            (2, 1.0, 0.0, False, False),
+            (2, 1.0, 0.0, True, False),
+            (4, 0.8, 0.0, False, False),
+            (4, 1.0, 0.5, False, False),
+            (1, 1.0, 0.0, True, False),
+            (2, 1.0, 0.0, True, True),
+        ):
+            info = SamplingBatchInfo(
+                temperatures=torch.full((3, 1), 0.7),
+                top_ps=torch.full((3,), top_p),
+                top_ks=torch.full((3,), top_k, dtype=torch.int32),
+                min_ps=torch.full((3,), min_p),
+                is_all_greedy=top_k == 1,
+                is_any_greedy=top_k == 1,
+                need_top_p_sampling=top_p < 1,
+                need_top_k_sampling=top_k < 4,
+                need_min_p_sampling=min_p > 0,
+                vocab_size=4,
+                device="cpu",
+                max_top_k=top_k,
+                sampling_seed=torch.tensor([11, 13, 17]) if seeded else None,
+                sampling_mask_batch_indices=torch.tensor([0])
+                if collect_support
+                else None,
+                return_sampling_masks=[collect_support, False, False],
+            )
+            with (
+                self.subTest(
+                    top_k=top_k,
+                    top_p=top_p,
+                    min_p=min_p,
+                    collect_support=collect_support,
+                    seeded=seeded,
+                ),
+                patch.object(
+                    sampler_module,
+                    "get_exec",
+                    return_value=SimpleNamespace(
+                        kernel=SimpleNamespace(sampling_backend="pytorch")
+                    ),
+                ),
+            ):
+                if seeded and not hasattr(torch.ops.sgl_kernel, "murmur_hash32_cpu"):
+                    self.skipTest("SGLang's CPU sampling-seed kernel is unavailable")
+                torch.manual_seed(19)
+                expected_output = LogitsProcessorOutput(
+                    next_token_logits=logits.clone()
+                )
+                expected_tokens = sampler(
+                    expected_output,
+                    info,
+                    False,
+                    [],
+                    [],
+                    torch.tensor([2, 2, 2]),
+                )
+                expected_state = torch.random.get_rng_state().clone()
+                info.sampling_distribution_samples = [0, 0, 2000]
+                info.sampling_distribution_seeds = [0, 0, 731]
+                output = LogitsProcessorOutput(next_token_logits=logits.clone())
+                torch.manual_seed(19)
+                tokens = sampler(output, info, False, [], [], torch.tensor([2, 2, 2]))
+                torch.testing.assert_close(tokens, expected_tokens)
+                torch.testing.assert_close(torch.random.get_rng_state(), expected_state)
+                if collect_support:
+                    torch.testing.assert_close(
+                        output.sampling_mask_output.token_ids,
+                        expected_output.sampling_mask_output.token_ids,
+                    )
+                    torch.testing.assert_close(
+                        output.sampling_mask_output.selected_logprobs,
+                        expected_output.sampling_mask_output.selected_logprobs,
+                    )
+                draws = output.auxiliary_device_output
+                self.assertEqual(draws.rows, (2,))
+                probs = (logits[2] / 0.7).softmax(-1)
+                if top_k == 1 or min_p > 0:
+                    probs = torch.tensor([0.0, 1.0, 0.0, 0.0])
+                elif top_k == 2 or top_p < 1:
+                    probs[torch.tensor([0, 3])] = 0
+                    probs /= probs.sum()
+                expected_log_probs = probs[draws.token_ids[0][0].long()].log()
+                torch.testing.assert_close(draws.log_probs[0][0], expected_log_probs)
+                counts = (
+                    torch.bincount(draws.token_ids[0][0].long(), minlength=4) / 2000
+                )
+                torch.testing.assert_close(counts, probs, atol=0.03, rtol=0)
+
+    def test_replacement_probabilities_and_independent_randomness(self):
+        weights = torch.tensor([[2.0, 1.0, 0.0]])
+        state = torch.random.get_rng_state().clone()
+        ids, log_probs = sample_distribution(
+            weights,
+            20000,
+            seed=7,
+            token_ids=torch.tensor([[17, 9, 4]]),
+        )
+        torch.testing.assert_close(torch.random.get_rng_state(), state)
+        self.assertEqual(set(ids[0].tolist()), {17, 9})
+        self.assertAlmostEqual((ids == 17).float().mean().item(), 2 / 3, delta=0.01)
+        expected = torch.where(ids == 17, 2 / 3, 1 / 3).log()
+        torch.testing.assert_close(log_probs, expected)
+        other_ids, absent = sample_distribution(weights, 1, seed=7)
+        self.assertEqual(other_ids.shape, (1, 1))
+        torch.testing.assert_close(
+            absent, (weights / weights.sum()).log().gather(1, other_ids.long())
+        )
+
+    def test_committed_rows_and_binary_response(self):
+        from sglang.srt.managers.tokenizer_manager import TokenizerManager
+
+        count = 3
+        ids = torch.tensor([[17, 17, 9]], dtype=torch.int32)
+        log_probs = torch.tensor([[0.6, 0.6, 0.4]]).log()
+        output = DistributionSamplesOutput((0, 1), (ids, ids), (log_probs, log_probs))
+        reqs = [
+            SimpleNamespace(customized_info=None),
+            SimpleNamespace(customized_info=None),
+        ]
+        output.copy_to_host(torch.clone).consume(
+            SimpleNamespace(reqs=reqs), [CommittedTokens(0, (3,)), None]
+        )
+        self.assertIsNone(reqs[1].customized_info)
+        encoded = encode_distribution_samples(count, reqs[0].customized_info)
+        self.assertEqual(encoded["shape"], [1, 3])
+        np.testing.assert_array_equal(
+            np.frombuffer(pybase64.b64decode(encoded["token_ids_b64"]), dtype="<i4"),
+            ids.numpy().ravel(),
+        )
+        np.testing.assert_allclose(
+            np.frombuffer(pybase64.b64decode(encoded["log_probs_b64"]), dtype="<f4"),
+            log_probs.numpy().ravel(),
+        )
+        self.assertEqual(set(reqs[0].customized_info), set(DISTRIBUTION_SAMPLE_KEYS))
+        manager = TokenizerManager.__new__(TokenizerManager)
+        metadata = {
+            key: [values, [None]] for key, values in reqs[0].customized_info.items()
+        }
+        for requested_count in (0, 3):
+            state = SimpleNamespace(
+                obj=GenerateReqInput(
+                    input_ids=[1], sampling_distribution_samples=requested_count
+                ),
+                customized_info_accumulated={},
+                customized_info_reported_keys=set(),
+            )
+            visible = {}
+            manager.update_request_meta_info(
+                visible, state, metadata, 0 if requested_count else 1, None
+            )
+            self.assertEqual(visible, {})
+            if requested_count:
+                self.assertEqual(
+                    encode_distribution_samples(3, state.customized_info_accumulated),
+                    encoded,
+                )
+            else:
+                self.assertEqual(state.customized_info_accumulated, {})
+        empty = encode_distribution_samples(3, {})
+        self.assertEqual(empty["shape"], [0, 3])
+        self.assertEqual(empty["log_probs_b64"], "")
+
+    def test_request_count_and_defaulted_ipc_fields(self):
+        request = GenerateReqInput(
+            input_ids=[[1, 2], [3, 4]], sampling_distribution_samples=3
+        )
+        request.normalize_batch_and_arguments()
+        self.assertEqual(request[1].sampling_distribution_samples, 3)
+        with self.assertRaisesRegex(ValueError, "stream=False"):
+            GenerateReqInput(
+                input_ids=[1], stream=True, sampling_distribution_samples=3
+            ).normalize_batch_and_arguments()
+        for invalid in (-1, True, 1.5, {"count": 3}):
+            with (
+                self.subTest(count=invalid),
+                self.assertRaisesRegex(ValueError, "nonnegative integer"),
+            ):
+                GenerateReqInput(
+                    input_ids=[1], sampling_distribution_samples=invalid
+                ).normalize_batch_and_arguments()
+        tokenized = TokenizedGenerateReqInput(
+            input_text=None,
+            input_ids=None,
+            input_embeds=None,
+            mm_inputs=None,
+            token_type_ids=None,
+            sampling_params=SamplingParams(),
+            return_logprob=False,
+            logprob_start_len=-1,
+            top_logprobs_num=0,
+            token_ids_logprob=None,
+            stream=False,
+            sampling_distribution_samples=3,
+            sampling_distribution_seed=17,
+        )
+        wire = msgspec.msgpack.encode(tokenized)
+        restored = msgspec.msgpack.decode(wire, type=TokenizedGenerateReqInput)
+        self.assertEqual(
+            (
+                restored.sampling_distribution_samples,
+                restored.sampling_distribution_seed,
+            ),
+            (3, 17),
+        )
+        old_wire = msgspec.msgpack.encode(msgspec.msgpack.decode(wire)[:-2])
+        restored = msgspec.msgpack.decode(old_wire, type=TokenizedGenerateReqInput)
+        self.assertEqual(
+            (
+                restored.sampling_distribution_samples,
+                restored.sampling_distribution_seed,
+            ),
+            (0, 0),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

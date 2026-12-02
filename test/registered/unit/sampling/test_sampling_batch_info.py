@@ -727,6 +727,8 @@ class TestFromScheduleBatch(CustomTestCase):
         req.sampling_params.stop_token_ids = stop_ids
         req.sampling_params.custom_params = None
         req.custom_logit_processor = None
+        req.sampling_distribution_samples = 0
+        req.sampling_distribution_seed = 0
         req.tokenizer.additional_stop_token_ids = None
         req.tokenizer.eos_token_id = eos_id
         return req
@@ -744,6 +746,21 @@ class TestFromScheduleBatch(CustomTestCase):
         self.assertAlmostEqual(info.temperatures[0, 0].item(), 0.8, places=5)
         self.assertAlmostEqual(info.top_ps[0].item(), 0.9, places=5)
         self.assertEqual(info.top_ks[0].item(), 50)
+
+    def test_distribution_samples_follow_requests_through_filter_and_merge(self):
+        reqs = [self._make_req() for _ in range(3)]
+        for req, count, seed in zip(reqs, [4, 0, 8], [17, 0, 31]):
+            req.sampling_distribution_samples = count
+            req.sampling_distribution_seed = seed
+        batch = MagicMock(reqs=reqs, device=DEVICE)
+        info = SamplingBatchInfo.from_schedule_batch(batch, VOCAB_SIZE)
+        self.assertEqual(info.sampling_distribution_samples, [4, 0, 8])
+        info.filter_batch([2, 1], torch.tensor([2, 1]))
+        self.assertEqual(info.sampling_distribution_samples, [8, 0])
+        self.assertEqual(info.sampling_distribution_seeds, [31, 0])
+        info.merge_batch(_make_info(batch_size=1))
+        self.assertEqual(info.sampling_distribution_samples, [8, 0, 0])
+        self.assertEqual(info.sampling_distribution_seeds, [31, 0, 0])
 
     def test_greedy_detection(self):
         """Test that top_k=1 sets is_all_greedy=True."""

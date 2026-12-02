@@ -3014,6 +3014,8 @@ class Scheduler(
                 top_logprobs_num=recv_req.top_logprobs_num,
                 token_ids_logprob=recv_req.token_ids_logprob,
                 return_sampling_mask=recv_req.return_sampling_mask,
+                sampling_distribution_samples=recv_req.sampling_distribution_samples,
+                sampling_distribution_seed=recv_req.sampling_distribution_seed,
                 sampling_logprobs_mode=recv_req.sampling_logprobs_mode,
                 return_flat_raw_top_logprobs=recv_req.return_flat_raw_top_logprobs,
                 stream=recv_req.stream,
@@ -3179,6 +3181,27 @@ class Scheduler(
                 self._add_request_to_queue(req)
                 return
 
+        if req.sampling_distribution_samples:
+            if (
+                get_parallel().pp_size > 1
+                or self.disaggregation_mode != DisaggregationMode.NULL
+                or self.rust_server is not None
+                or req.sampling_params.beam_width not in (None, 1)
+                or get_exec().kernel.sampling_backend
+                not in ("flashinfer", "pytorch", "intel_xpu")
+            ):
+                self._reject_sampling_mask_request(
+                    req,
+                    "sampling_distribution_samples requires PP=1, Python serving, "
+                    "and the flashinfer/pytorch/intel_xpu sampling backend",
+                )
+                return
+            if not self.spec_algorithm.is_none():
+                self._reject_sampling_mask_request(
+                    req,
+                    "sampling_distribution_samples does not support speculative decoding",
+                )
+                return
         if req.return_sampling_mask:
             if (
                 self.disaggregation_mode != DisaggregationMode.NULL

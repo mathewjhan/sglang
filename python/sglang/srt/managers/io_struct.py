@@ -237,6 +237,8 @@ class GenerateReqInput:
     top_logprobs_num: Optional[Union[List[int], int]] = None
     # If return logprobs, the token ids to return logprob for.
     token_ids_logprob: Optional[Union[List[List[int]], List[int]]] = None
+    # Independent draws from each output position's sampling distribution.
+    sampling_distribution_samples: int = 0
     # Whether to return each output token's sampling support and behavior logprob.
     return_sampling_mask: Optional[Union[List[bool], bool]] = None
     # Return either the selected token's behavior logprob or behavior logprobs for
@@ -502,6 +504,15 @@ class GenerateReqInput:
                 "scoring: delimiter-sparse top logprob rows have no contiguous "
                 "position mapping."
             )
+        if (
+            type(self.sampling_distribution_samples) is not int
+            or self.sampling_distribution_samples < 0
+        ):
+            raise ValueError(
+                "sampling_distribution_samples must be a nonnegative integer"
+            )
+        if self.sampling_distribution_samples and self.stream:
+            raise ValueError("sampling_distribution_samples requires stream=False")
         if self.return_flat_raw_output_top_logprobs and self.stream:
             raise ValueError(
                 "return_flat_raw_output_top_logprobs is only set on the finished "
@@ -1055,6 +1066,7 @@ class GenerateReqInput:
             logprob_start_len=self.logprob_start_len[i],
             top_logprobs_num=self.top_logprobs_num[i],
             token_ids_logprob=self.token_ids_logprob[i],
+            sampling_distribution_samples=self.sampling_distribution_samples,
             return_sampling_mask=self.return_sampling_mask[i],
             sampling_logprobs_mode=self.sampling_logprobs_mode[i],
             return_text_in_logprobs=self.return_text_in_logprobs,
@@ -1251,6 +1263,8 @@ class TokenizedGenerateReqInput(BaseReq, kw_only=True):
     sampling_logprobs_mode: SamplingLogprobsMode = "selected"
     # LoRA adapter name; KV events namespace this request's blocks by it.
     lora_name: Optional[str] = None
+    sampling_distribution_samples: int = 0
+    sampling_distribution_seed: int = 0
 
     def wrap_pickle_fields(self):
         self.time_stats = wrap_as_pickle(self.time_stats)

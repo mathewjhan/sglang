@@ -968,6 +968,7 @@ class ChatCompletionRequest(PDRoutingFields):
     return_input_ids_in_sglext: bool = False
     return_output_ids_in_sglext: bool = False
     return_sampling_mask: bool = False
+    sampling_distribution_samples: int = Field(default=0, ge=0, strict=True)
     sampling_logprobs_mode: Optional[Literal["selected", "support"]] = None
     # Flat output top logprobs in choices[].meta_info (requires return_meta_info);
     # choices[].logprobs top_logprobs are then empty.
