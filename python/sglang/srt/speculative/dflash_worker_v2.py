@@ -27,6 +27,7 @@ from sglang.srt.layers.logits_processor import (
 )
 from sglang.srt.layers.logprob_processor import compute_spec_logprobs
 from sglang.srt.lora.layers import unwrap_lora_layer
+from sglang.srt.managers.auxiliary_output import append_auxiliary_output
 from sglang.srt.managers.schedule_batch import ScheduleBatch
 from sglang.srt.managers.scheduler import GenerationBatchResult
 from sglang.srt.managers.tp_worker import TpModelWorker
@@ -95,6 +96,7 @@ from sglang.srt.speculative.lilicorr_utils import (
 from sglang.srt.speculative.spec_info import SpeculativeAlgorithm
 from sglang.srt.speculative.spec_sampling_mask import (
     SpeculativeSamplingMaskCapture,
+    collect_spec_distribution_samples,
 )
 from sglang.srt.speculative.spec_tp_sync import SpecTpSync, SpecTpSyncSite
 from sglang.srt.speculative.spec_utils import (
@@ -2946,6 +2948,22 @@ class DFlashWorkerV2(BaseSpecWorker):
             logits_output.sampling_mask_output = sampling_mask_capture.build_output(
                 out_tokens=out_tokens,
                 commit_lens=commit_lens,
+            )
+
+        if sampling_info is not None and any(
+            sampling_info.sampling_distribution_samples or []
+        ):
+            logits_output.auxiliary_device_output = append_auxiliary_output(
+                logits_output.auxiliary_device_output,
+                collect_spec_distribution_samples(
+                    sampling_info,
+                    next_token_logits=logits_output.next_token_logits,
+                    out_tokens=out_tokens,
+                    num_accept_tokens=commit_lens,
+                    positions=positions,
+                    draft_input=draft_input,
+                    sampling_mask_capture=sampling_mask_capture,
+                ),
             )
 
         if batch.return_logprob:

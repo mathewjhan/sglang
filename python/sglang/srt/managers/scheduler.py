@@ -3197,11 +3197,19 @@ class Scheduler(
                 )
                 return
             if not self.spec_algorithm.is_none():
-                self._reject_sampling_mask_request(
-                    req,
-                    "sampling_distribution_samples does not support speculative decoding",
+                error = (
+                    validate_spec_sampling_mask_request(req, self.spec_algorithm)
+                    if self.spec_algorithm.is_dflash()
+                    else "sampling_distribution_samples supports only DFLASH speculative decoding"
                 )
-                return
+                if error is not None:
+                    self._reject_sampling_mask_request(
+                        req,
+                        error.replace(
+                            "return_sampling_mask", "sampling_distribution_samples"
+                        ),
+                    )
+                    return
         if req.return_sampling_mask:
             if (
                 self.disaggregation_mode != DisaggregationMode.NULL

@@ -8,6 +8,7 @@ import torch
 from sglang.srt.environ import envs
 from sglang.srt.layers.logits_processor import SamplingMaskOutput, SamplingMaskStatus
 from sglang.srt.runtime_context import get_spec
+from sglang.srt.sampling.distribution_samples import DistributionSamplesOutput
 from sglang.srt.speculative.dflash_utils import (
     build_speculative_verify_target_probs,
     is_dflash_sampling_verify_available,
@@ -53,6 +54,42 @@ def validate_spec_sampling_mask_request(
             )
 
     return None
+
+
+def collect_spec_distribution_samples(
+    sampling_info,
+    *,
+    next_token_logits: torch.Tensor | None,
+    out_tokens: torch.Tensor,
+    num_accept_tokens: torch.Tensor,
+    positions: torch.Tensor,
+    draft_input,
+    sampling_mask_capture: SpeculativeSamplingMaskCapture | None,
+) -> DistributionSamplesOutput:
+    bs, block = out_tokens.shape
+    token_ids = None
+    if sampling_info.is_all_greedy:
+        weights = torch.ones((*out_tokens.shape, 1), device=out_tokens.device)
+        token_ids = out_tokens.unsqueeze(-1)
+    elif sampling_mask_capture is not None:
+        weights = sampling_mask_capture.target_probs
+    else:
+        weights = build_speculative_verify_target_probs(
+            next_token_logits=next_token_logits,
+            sampling_info=sampling_info,
+            draft_token_num=block,
+            bs=bs,
+            max_top_k=draft_input.max_top_k,
+            uniform_top_k_value=draft_input.uniform_top_k_value,
+        )
+    return DistributionSamplesOutput.from_probs(
+        weights=weights,
+        counts=sampling_info.sampling_distribution_samples,
+        seeds=sampling_info.sampling_distribution_seeds,
+        positions=positions.reshape(bs, block)[:, 0],
+        token_ids=token_ids,
+        num_positions=num_accept_tokens,
+    )
 
 
 class SpeculativeSamplingMaskCapture(msgspec.Struct):

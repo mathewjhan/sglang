@@ -42,19 +42,22 @@ class DistributionSamplesOutput(msgspec.Struct, frozen=True):
         positions: torch.Tensor,
         token_ids: torch.Tensor | None = None,
         batch_rows: torch.Tensor | None = None,
+        num_positions: torch.Tensor | None = None,
     ) -> DistributionSamplesOutput:
         rows, ids, log_probs = [], [], []
         positions = positions.tolist()
+        lengths = None if num_positions is None else num_positions.tolist()
         source_rows = range(len(counts)) if batch_rows is None else batch_rows.tolist()
         for source, row in enumerate(source_rows):
-            if not counts[row]:
+            length = weights.shape[1] if lengths is None else lengths[row]
+            if not counts[row] or not length:
                 continue
             seed = (seeds[row] + positions[row] * 0x9E3779B1) % (1 << 63)
             row_ids, row_log_probs = sample_distribution(
-                weights[source],
+                weights[source, :length],
                 counts[row],
                 seed=seed,
-                token_ids=None if token_ids is None else token_ids[source],
+                token_ids=None if token_ids is None else token_ids[source, :length],
             )
             rows.append(row)
             ids.append(row_ids)

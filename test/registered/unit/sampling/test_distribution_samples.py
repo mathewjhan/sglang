@@ -256,6 +256,106 @@ class TestDistributionSamples(CustomTestCase):
             (0, 0),
         )
 
+    def test_speculative_rows_keep_only_emitted_positions(self):
+        from sglang.srt.speculative.spec_sampling_mask import (
+            SpeculativeSamplingMaskCapture,
+            collect_spec_distribution_samples,
+        )
+
+        probs = torch.tensor(
+            [
+                [[0.6, 0.4, 0], [0, 0.25, 0.75], [0.0, 0.0, 0.0]],
+                [[0.1, 0.9, 0], [0.5, 0.5, 0], [0, 0.3, 0.7]],
+            ]
+        )
+        logits = probs.log().reshape(-1, 3)
+        info = SimpleNamespace(
+            is_all_greedy=False,
+            temperatures=torch.ones(2, 1),
+            need_top_k_sampling=True,
+            need_top_p_sampling=False,
+            top_ks=torch.tensor([2, 2]),
+            top_ps=torch.ones(2),
+            sampling_distribution_samples=[64, 64],
+            sampling_distribution_seeds=[17, 31],
+            sampling_mask_batch_indices=torch.tensor([0]),
+            sampling_mask_top_ks=[2, 1],
+            sampling_support_logprobs_capture_indices=torch.tensor([0]),
+        )
+        draft = SimpleNamespace(max_top_k=2, uniform_top_k_value=2)
+        capture = SpeculativeSamplingMaskCapture.from_logits(
+            info,
+            next_token_logits=logits,
+            draft_input=draft,
+            draft_token_num=3,
+            bs=2,
+        )
+        for support in (None, capture):
+            with self.subTest(support=support is not None):
+                rng_state = torch.random.get_rng_state().clone()
+                draws = collect_spec_distribution_samples(
+                    info,
+                    next_token_logits=logits,
+                    out_tokens=torch.tensor([[0, 2, 0], [1, 0, 2]]),
+                    num_accept_tokens=torch.tensor([2, 3]),
+                    positions=torch.tensor([[5, 6, 7], [11, 12, 13]]),
+                    draft_input=draft,
+                    sampling_mask_capture=support,
+                )
+                torch.testing.assert_close(torch.random.get_rng_state(), rng_state)
+                for row, length in enumerate((2, 3)):
+                    self.assertEqual(draws.token_ids[row].shape, (length, 64))
+                    expected = (
+                        probs[row, :length].gather(1, draws.token_ids[row].long()).log()
+                    )
+                    torch.testing.assert_close(draws.log_probs[row], expected)
+                reqs = [SimpleNamespace(customized_info=None) for _ in range(2)]
+                host = draws.copy_to_host(torch.clone)
+                # One correct draft plus replacement; two correct drafts plus bonus.
+                host.consume(
+                    SimpleNamespace(reqs=reqs),
+                    [CommittedTokens(0, (0, 2)), CommittedTokens(0, (1, 0, 2))],
+                )
+                for row, length in enumerate((2, 3)):
+                    encoded = encode_distribution_samples(64, reqs[row].customized_info)
+                    self.assertEqual(encoded["shape"], [length, 64])
+                    result = np.frombuffer(
+                        pybase64.b64decode(encoded["token_ids_b64"]), dtype="<i4"
+                    ).reshape(length, 64)
+                    np.testing.assert_array_equal(
+                        result, draws.token_ids[row][:length].numpy()
+                    )
+                # A later step stops after one visible token; the other request emits none.
+                host.consume(
+                    SimpleNamespace(reqs=reqs), [CommittedTokens(2, (0,)), None]
+                )
+                self.assertEqual(
+                    encode_distribution_samples(64, reqs[0].customized_info)["shape"],
+                    [3, 64],
+                )
+                np.testing.assert_array_equal(
+                    reqs[0].customized_info[DISTRIBUTION_SAMPLE_KEYS[0]][-1],
+                    draws.token_ids[0][0].numpy(),
+                )
+
+        info.is_all_greedy = True
+        info.sampling_distribution_samples = [4, 0]
+        greedy = collect_spec_distribution_samples(
+            info,
+            next_token_logits=None,
+            out_tokens=torch.tensor([[2, 0, 1], [0, 0, 0]]),
+            num_accept_tokens=torch.tensor([3, 1]),
+            positions=torch.arange(6),
+            draft_input=draft,
+            sampling_mask_capture=None,
+        )
+        self.assertEqual(greedy.rows, (0,))
+        torch.testing.assert_close(
+            greedy.token_ids[0],
+            torch.tensor([[2] * 4, [0] * 4, [1] * 4], dtype=torch.int32),
+        )
+        torch.testing.assert_close(greedy.log_probs[0], torch.zeros(3, 4))
+
 
 if __name__ == "__main__":
     unittest.main()
