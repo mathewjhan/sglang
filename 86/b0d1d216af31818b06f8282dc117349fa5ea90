@@ -1,0 +1,29 @@
+test/registered/unit/sampling/test_distribution_samples.py
+  s_09e20f2a991141::t_57f866c86c0d5e 259-358
+python/sglang/srt/managers/scheduler.py
+  s_09e20f2a991141::t_57f866c86c0d5e 3200-3203,3205-3212
+python/sglang/srt/sampling/distribution_samples.py
+  s_09e20f2a991141::t_57f866c86c0d5e 45,49,52-53,57,60
+python/sglang/srt/speculative/dflash_worker_v2.py
+  s_09e20f2a991141::t_57f866c86c0d5e 30,99,2953-2966
+  s_09e20f2a991141::t_b136b28a9314ee 2967-2968
+python/sglang/srt/speculative/spec_sampling_mask.py
+  s_09e20f2a991141::t_57f866c86c0d5e 11,59-92
+  s_09e20f2a991141::t_d4bc6f8c631ba8 93-94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86b0d1d216af31818b06f8282dc117349fa5ea90",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
