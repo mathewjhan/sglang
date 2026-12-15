@@ -69,6 +69,59 @@ class TestSamplingMaskCapture(CustomTestCase):
         self.sampler.tp_sync_group = None
         self.sampler.cp_sync_group = None
 
+    @unittest.skipUnless(torch.version.cuda is not None, "CUDA sampler")
+    def test_joint_mc_draws_and_scores_match_filtered_weights(self):
+        from sglang.kernels.ops.sampling.distribution import sample_response_and_mc
+        from sglang.srt.sampling.distribution_samples import distribution_weights
+
+        probs = torch.zeros((2, 1031), device="cuda")
+        cols = [0, 255, 256, 768, 1029, 1030]
+        probs[:, cols] = torch.tensor(
+            [
+                [0.40, 0.15, 0.15, 0.15, 0.10, 0.05],
+                [0.32, 0.24, 0.19, 0.14, 0.08, 0.03],
+            ],
+            device="cuda",
+        )
+        for k, p in ((0, 1.0), (4, 0.62), (2, 1.0), (3, 0.9)):
+            with self.subTest(k=k, p=p):
+                weights = probs
+                expected = probs
+                if k:
+                    info = SimpleNamespace(
+                        max_top_k=k,
+                        top_ks=torch.full((2,), k, device="cuda", dtype=torch.int32),
+                        top_ps=torch.full((2,), p, device="cuda"),
+                        need_top_p_sampling=p < 1,
+                        need_top_k_sampling=True,
+                        need_min_p_sampling=False,
+                        sampling_seed=None,
+                        sampling_distribution_seeded=None,
+                        sampling_mask_batch_indices=None,
+                    )
+                    _, capture = self._sample(probs, "flashinfer", top_k=k, top_p=p)
+                    expected = capture.weights
+                    weights, token_ids = distribution_weights(probs, info, "flashinfer")
+                    self.assertIsNone(token_ids)
+                expected = expected.double() / expected.double().sum(1, keepdim=True)
+
+                count = 257
+                torch.manual_seed(73)
+                response, ids, logs = sample_response_and_mc(weights, count)
+                torch.manual_seed(73)
+                uniforms = torch.rand(
+                    (2, count + 1), device="cuda", dtype=torch.float64
+                )
+                reference_ids = torch.searchsorted(
+                    expected.cumsum(1), uniforms, right=True
+                )
+                torch.testing.assert_close(
+                    torch.cat([response[:, None], ids], 1), reference_ids.int()
+                )
+                torch.testing.assert_close(
+                    logs, expected.gather(1, ids.long()).log().float()
+                )
+
     def test_default_sampling_does_not_construct_capture_helpers(self):
         """Requests without masks must bypass capture-only allocations."""
         probs = torch.tensor([[0.6, 0.4]])

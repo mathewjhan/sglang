@@ -22,6 +22,7 @@ from sglang.srt.managers.auxiliary_output import (
     DeviceAuxiliaryOutput,
     append_auxiliary_output,
 )
+from sglang.srt.utils import is_cuda
 
 if TYPE_CHECKING:
     from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
@@ -148,20 +149,28 @@ def sample_response_and_distribution(
         seeds = sampling_info.sampling_seed
         if seeds is not None:
             seeds = seeds[index]
-        if seeded and seeds is None:
-            seeds = [sampling_info.sampling_distribution_seeds[row] for row in rows]
-        ids, log_probs = sample_distribution(
-            weights[:, None],
-            count + 1,
-            seeds=seeds,
-            positions=positions[index],
-            token_ids=group_ids[:, None] if group_ids is not None else None,
-        )
-        response = ids[:, 0, 0].contiguous()
-        ids, log_probs = (
-            ids[:, :, 1:].contiguous(),
-            log_probs[:, :, 1:].contiguous(),
-        )
+        if not seeded and seeds is None and is_cuda() and weights.is_cuda:
+            from sglang.kernels.ops.sampling.distribution import (
+                sample_response_and_mc,
+            )
+
+            response, ids, log_probs = sample_response_and_mc(weights, count, group_ids)
+            ids, log_probs = ids[:, None], log_probs[:, None]
+        else:
+            if seeded and seeds is None:
+                seeds = [sampling_info.sampling_distribution_seeds[row] for row in rows]
+            ids, log_probs = sample_distribution(
+                weights[:, None],
+                count + 1,
+                seeds=seeds,
+                positions=positions[index],
+                token_ids=group_ids[:, None] if group_ids is not None else None,
+            )
+            response = ids[:, 0, 0].contiguous()
+            ids, log_probs = (
+                ids[:, :, 1:].contiguous(),
+                log_probs[:, :, 1:].contiguous(),
+            )
         output = append_auxiliary_output(
             output, DistributionSamplesOutput(tuple(rows), ids, log_probs)
         )
