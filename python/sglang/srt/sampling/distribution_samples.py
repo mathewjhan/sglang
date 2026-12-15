@@ -22,6 +22,7 @@ from sglang.srt.managers.auxiliary_output import (
     DeviceAuxiliaryOutput,
     append_auxiliary_output,
 )
+from sglang.srt.sampling.sampling_mask import _GrowableArray
 from sglang.srt.utils import is_cuda
 
 if TYPE_CHECKING:
@@ -228,7 +229,7 @@ class DistributionSamplesOutput(msgspec.Struct, frozen=True):
 
     def consume(self, batch, commits) -> None:
         for row, ids, log_probs in zip(
-            self.rows, self.token_ids, self.log_probs, strict=True
+            self.rows, self.token_ids.numpy(), self.log_probs.numpy(), strict=True
         ):
             commit = commits[row]
             if commit is None:
@@ -242,12 +243,18 @@ class DistributionSamplesOutput(msgspec.Struct, frozen=True):
             if req.customized_info is None:
                 req.customized_info = {}
             for key, values in ((TOKEN_IDS_KEY, ids), (LOG_PROBS_KEY, log_probs)):
-                target = req.customized_info.setdefault(key, [])
-                if len(target) != commit.output_index:
+                target = req.customized_info.get(key)
+                if (len(target) if target is not None else 0) != commit.output_index:
                     raise RuntimeError(
                         "Sampling distribution draws lost response-token alignment"
                     )
-                target.extend(values[:num_accept_tokens].numpy().copy())
+                accepted = values[:num_accept_tokens]
+                if target is None:
+                    req.customized_info[key] = _GrowableArray(
+                        accepted.copy(), len(accepted)
+                    )
+                else:
+                    target.extend(accepted)
 
 
 def encode_distribution_samples(count: int, accumulated: dict) -> dict:

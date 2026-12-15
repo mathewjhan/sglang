@@ -66,7 +66,7 @@ def _chunk_from_buffers(lengths, token_ids, logprobs) -> SamplingMaskChunk:
 
 
 class _GrowableArray(msgspec.Struct):
-    """Append-only 1-D buffer; doubling capacity copies each value O(1) times.
+    """Append-only NumPy buffer; doubling capacity copies each value O(1) times.
 
     ``reset`` keeps the buffer as a spare, reused once no view of it is alive,
     so steady-state appends touch no new pages.
@@ -75,6 +75,12 @@ class _GrowableArray(msgspec.Struct):
     buffer: np.ndarray
     size: int = 0
     spare: Optional[np.ndarray] = None
+
+    def __len__(self):
+        return self.size
+
+    def __getitem__(self, index):
+        return self.view()[index]
 
     def extend(self, values: np.ndarray) -> None:
         end = self.size + len(values)
@@ -88,7 +94,7 @@ class _GrowableArray(msgspec.Struct):
 
     def reset(self) -> None:
         self.spare = self.buffer
-        self.buffer = np.empty(0, dtype=self.buffer.dtype)
+        self.buffer = np.empty((0, *self.buffer.shape[1:]), dtype=self.buffer.dtype)
         self.size = 0
 
     def _grow(self, end: int) -> np.ndarray:
@@ -97,7 +103,10 @@ class _GrowableArray(msgspec.Struct):
         if spare is not None and len(spare) >= end and sys.getrefcount(spare) == 2:
             grown = spare
         else:
-            grown = np.empty(max(end, 2 * len(self.buffer)), dtype=self.buffer.dtype)
+            grown = np.empty(
+                (max(end, 2 * len(self.buffer)), *self.buffer.shape[1:]),
+                dtype=self.buffer.dtype,
+            )
         grown[: self.size] = self.buffer[: self.size]
         return grown
 
