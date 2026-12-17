@@ -91,8 +91,48 @@ top_k_renorm_prob = (
     _top_k_renorm_prob if _platform.top_k_renorm_prob is not None else None
 )
 
+
+def torch_filtered_weights(probs, top_ks, top_ps, min_ps, *, max_top_k):
+    # Every column past max_top_k has zero weight after the rank mask.
+    if max_top_k is not None and max_top_k < probs.shape[-1]:
+        probs_sort, probs_idx = torch.topk(probs, k=max_top_k, dim=-1, sorted=True)
+    else:
+        probs_sort, probs_idx = probs.sort(dim=-1, descending=True)
+    probs_sum = torch.cumsum(probs_sort, dim=-1)
+    probs_sort[
+        torch.arange(0, probs_sort.shape[-1], device=probs.device).view(1, -1)
+        >= top_ks.view(-1, 1)
+    ] = 0.0
+    probs_sort[(probs_sum - probs_sort) > top_ps.view(-1, 1)] = 0.0
+
+    if min_ps is not None:
+        min_p_thresholds = probs_sort[:, 0] * min_ps
+        probs_sort[probs_sort < min_p_thresholds.view(-1, 1)] = 0.0
+
+    return probs_sort, probs_idx
+
+
+def joint_top_k_top_p_weights(probs, top_ks, top_ps):
+    # FlashInfer's joint mode intersects both cutoffs computed on the original probabilities.
+    weights = probs if top_ks is None else top_k_renorm_prob(probs, top_ks)
+    if top_ps is not None:
+        top_p_weights = top_p_renorm_prob(probs, top_ps)
+        if top_ks is None:
+            return top_p_weights
+        weights.masked_fill_(top_p_weights <= 0, 0)
+    return weights
+
+
+def min_p_weights(probs, min_ps):
+    threshold = probs.amax(dim=-1) * min_ps
+    return probs.masked_fill(probs < threshold[:, None], 0)
+
+
 __all__ = [
+    "joint_top_k_top_p_weights",
+    "min_p_weights",
     "renorm_deterministic",
     "top_k_renorm_prob",
     "top_p_renorm_prob",
+    "torch_filtered_weights",
 ]

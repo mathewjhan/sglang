@@ -23,6 +23,11 @@ from sglang.srt.layers.logits_processor import (
 from sglang.srt.layers.logprob_processor import (
     OutputLogprobProcessor,
 )
+from sglang.srt.layers.sampling_renorm import (
+    joint_top_k_top_p_weights,
+    min_p_weights,
+    torch_filtered_weights,
+)
 from sglang.srt.runtime_context import get_exec, get_parallel, get_server_args
 from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
 from sglang.srt.sampling.sampling_params import TOP_K_ALL
@@ -419,12 +424,7 @@ class Sampler(nn.Module):
                         capture_probs = select_capture_rows(probs)
                         capture_min_ps = select_capture_rows(sampling_info.min_ps)
                         capture_tokens = select_capture_rows(batch_next_token_ids)
-                        min_p_thresholds = (
-                            capture_probs.max(dim=-1).values * capture_min_ps
-                        )
-                        filtered_probs = capture_probs.masked_fill(
-                            capture_probs < min_p_thresholds.view(-1, 1), 0
-                        )
+                        filtered_probs = min_p_weights(capture_probs, capture_min_ps)
                         selected_weight = torch.gather(
                             filtered_probs,
                             1,
@@ -449,22 +449,20 @@ class Sampler(nn.Module):
                         # tie, and joint-support semantics so captured positive
                         # support exactly describes the sampler's action space.
                         capture_probs = select_capture_rows(probs)
-                        capture_top_ks = select_capture_rows(sampling_info.top_ks)
-                        capture_top_ps = select_capture_rows(sampling_info.top_ps)
+                        capture_top_ks = (
+                            select_capture_rows(sampling_info.top_ks)
+                            if sampling_info.need_top_k_sampling
+                            else None
+                        )
+                        capture_top_ps = (
+                            select_capture_rows(sampling_info.top_ps)
+                            if sampling_info.need_top_p_sampling
+                            else None
+                        )
                         capture_tokens = select_capture_rows(batch_next_token_ids)
-                        filtered_probs = capture_probs
-                        if sampling_info.need_top_k_sampling:
-                            filtered_probs = top_k_renorm_prob(
-                                capture_probs, capture_top_ks
-                            )
-                        if sampling_info.need_top_p_sampling:
-                            top_p_probs = top_p_renorm_prob(
-                                capture_probs, capture_top_ps
-                            )
-                            if filtered_probs is capture_probs:
-                                filtered_probs = top_p_probs
-                            else:
-                                filtered_probs.masked_fill_(top_p_probs <= 0, 0)
+                        filtered_probs = joint_top_k_top_p_weights(
+                            capture_probs, capture_top_ks, capture_top_ps
+                        )
                         selected_weight = torch.gather(
                             filtered_probs,
                             1,
@@ -843,30 +841,14 @@ def top_k_top_p_min_p_sampling_from_probs_torch(
 
     max_top_k, when given, must be >= every value in top_ks.
     """
-    # The top-k mask below zeroes every column at rank >= top_k, so the max_top_k
-    # leading columns carry all the mass that survives and sorting only those is
-    # exact. The seeded path keeps the full sort because the order of tied
-    # probabilities may depend on k, which is a batch-wide value, and a seeded draw
-    # must not depend on the batch composition.
-    if (
-        max_top_k is not None
-        and max_top_k < probs.shape[-1]
-        and sampling_seed is None
-        and not return_filtered_probs
-    ):
-        probs_sort, probs_idx = torch.topk(probs, k=max_top_k, dim=-1, sorted=True)
-    else:
-        probs_sort, probs_idx = probs.sort(dim=-1, descending=True)
-    probs_sum = torch.cumsum(probs_sort, dim=-1)
-    probs_sort[
-        torch.arange(0, probs_sort.shape[-1], device=probs.device).view(1, -1)
-        >= top_ks.view(-1, 1)
-    ] = 0.0
-    probs_sort[(probs_sum - probs_sort) > top_ps.view(-1, 1)] = 0.0
-
-    if need_min_p_sampling:
-        min_p_thresholds = probs_sort[:, 0] * min_ps
-        probs_sort[probs_sort < min_p_thresholds.view(-1, 1)] = 0.0
+    compact = sampling_seed is None and not return_filtered_probs
+    probs_sort, probs_idx = torch_filtered_weights(
+        probs,
+        top_ks,
+        top_ps,
+        min_ps if need_min_p_sampling else None,
+        max_top_k=max_top_k if compact else None,
+    )
 
     if sampling_seed is None:
         sampled_index = torch.multinomial(probs_sort, num_samples=1)
