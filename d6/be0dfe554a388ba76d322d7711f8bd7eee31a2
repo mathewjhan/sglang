@@ -1,0 +1,39 @@
+python/sglang/srt/entrypoints/openai/protocol.py
+  s_09e20f2a991141::t_c0d701bf15ef6e 1052
+python/sglang/srt/entrypoints/openai/serving_chat.py
+  s_09e20f2a991141::t_726f11f1ef61db 1053-1054,1339
+python/sglang/srt/layers/sampler.py
+  s_09e20f2a991141::t_edbda22c287b0c 2,32,34-38,191-199,232,325-339,369-383,410-450
+python/sglang/srt/managers/io_struct.py
+  s_09e20f2a991141::t_36e8e03dff5536 291-292,565-573,1192
+python/sglang/srt/managers/scheduler.py
+  s_09e20f2a991141::t_9696f98804ae52 3607-3627
+python/sglang/srt/managers/tokenizer_manager.py
+  s_09e20f2a991141::t_9615c0487eef60 26,216-219,234,1914-1924,1954-1955,3176-3186,3457-3462
+python/sglang/srt/model_executor/model_runner.py
+  s_09e20f2a991141::t_d97329c56c8fb3 110,2387-2389
+python/sglang/srt/sampling/distribution_samples.py
+  s_09e20f2a991141::t_70569db7c69421 5-7,13-28,34-175,182-212
+test/registered/unit/entrypoints/openai/test_serving_chat.py
+  s_09e20f2a991141::t_89c93f76ad527c 999,1010-1013,1859-1872
+test/registered/unit/managers/test_scheduler_sampling_mask_validation.py
+  s_09e20f2a991141::t_9ca1a1ce834f09 54,170
+test/registered/unit/sampling/test_distribution_samples.py
+  s_09e20f2a991141::t_4f3109cc7c7146 5,13,18,28-270,272-273,301-324,330-346
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6be0dfe554a388ba76d322d7711f8bd7eee31a2",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
