@@ -3456,9 +3456,11 @@ class TokenizerManager(TokenizerControlMixin, TokenizerManagerScoreMixin):
         for key, values in customized_info.items():
             if key in DISTRIBUTION_SAMPLE_KEYS:
                 if state.obj.sampling_distribution_samples:
-                    state.customized_info_accumulated.setdefault(key, []).extend(
-                        values[index]
-                    )
+                    chunks = state.customized_info_accumulated
+                    if finish_reason is not None and key not in chunks:
+                        chunks[key] = values[index]
+                    else:
+                        chunks.setdefault(key, []).extend(values[index])
                 continue
             self._accumulate_request_meta_info(
                 meta_info,
