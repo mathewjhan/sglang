@@ -1,0 +1,57 @@
+python/sglang/srt/layers/sampling_renorm.py
+  s_09e20f2a991141::t_93d65971a992ef 129-130,132-133,137
+  s_09e20f2a991141::t_036fa2ba082e24 94-128
+test/registered/unit/managers/test_scheduler_sampling_mask_validation.py
+  s_09e20f2a991141::t_4c890dccd5ba98 54,170
+test/registered/unit/entrypoints/openai/test_serving_chat.py
+  s_09e20f2a991141::t_4c890dccd5ba98 999,1010-1013,1859-1872
+python/sglang/srt/managers/scheduler.py
+  s_09e20f2a991141::t_4c890dccd5ba98 3412-3413,3607-3627
+python/sglang/srt/sampling/distribution_samples.py
+  s_09e20f2a991141::t_93d65971a992ef 43-47
+  s_09e20f2a991141::t_4c890dccd5ba98 1-8,18-20,49-82,85-87,90,92-143
+  s_09e20f2a991141::t_036fa2ba082e24 10-17,21-42,48,83-84,88-89,91
+  s_09e20f2a991141::t_821d9aebd7c31c 9
+test/registered/unit/sampling/test_sampling_batch_info.py
+  s_09e20f2a991141::t_4c890dccd5ba98 768-769,788-801
+  s_09e20f2a991141::t_8c1016148e7aec 802
+python/sglang/srt/entrypoints/openai/serving_chat.py
+  s_09e20f2a991141::t_4c890dccd5ba98 1053-1054,1339
+python/sglang/srt/managers/io_struct.py
+  s_09e20f2a991141::t_4c890dccd5ba98 291-292,565-573,1192,1398-1399
+python/sglang/srt/managers/tokenizer_manager.py
+  s_09e20f2a991141::t_4c890dccd5ba98 26,216-219,234,1914-1924,1954-1955,3176-3186,3457-3462
+python/sglang/srt/sampling/sampling_batch_info.py
+  s_09e20f2a991141::t_4c890dccd5ba98 149-150,355-358,549-555,637-646
+python/sglang/srt/entrypoints/openai/protocol.py
+  s_09e20f2a991141::t_4c890dccd5ba98 1052
+python/sglang/srt/model_executor/model_runner.py
+  s_09e20f2a991141::t_4c890dccd5ba98 110,2387-2389
+test/registered/unit/sampling/test_distribution_samples.py
+  s_09e20f2a991141::t_4c890dccd5ba98 1-261
+python/sglang/srt/layers/sampler.py
+  s_09e20f2a991141::t_4c890dccd5ba98 30-32,35-37,190,195,370-372,374,376,378
+  s_09e20f2a991141::t_93d65971a992ef 441-443,535-542,544,546
+  s_09e20f2a991141::t_036fa2ba082e24 2,27-29,34,191-194,196,324-338,368-369,373,375,377,379,409-440,444-447,543,927-931
+  s_09e20f2a991141::t_2cb3ea7848335a 197-198,231,380-382,448-451,510,547-548,932-934
+python/sglang/srt/session/session_controller.py
+  s_09e20f2a991141::t_4c890dccd5ba98 257-258
+python/sglang/srt/managers/schedule_batch.py
+  s_09e20f2a991141::t_4c890dccd5ba98 446-447,700-701
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "737cf09bafa0de8e06c980d571e2e2236da6ceef",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
