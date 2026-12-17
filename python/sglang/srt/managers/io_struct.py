@@ -1383,6 +1383,8 @@ class TokenizedGenerateReqInput(BaseReq, kw_only=True):
     # See GenerateReqInput.routed_experts_session_key; a defaulted tail field for
     # the same reason.
     routed_experts_session_key: Optional[str] = None
+    sampling_distribution_samples: int = 0
+    sampling_distribution_seed: int = 0
 
     def wrap_pickle_fields(self):
         self.mm_inputs = wrap_object_fields_as_pickle(self.mm_inputs)

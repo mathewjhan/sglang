@@ -146,6 +146,9 @@ class SamplingBatchInfo:
     sampling_seed: Optional[torch.Tensor] = None
     # Outside deterministic mode, which rows sample with their own seed; None if none do.
     rows_with_seed: Optional[List[bool]] = None
+    sampling_distribution_samples: Optional[List[int]] = None
+    sampling_distribution_seeds: Optional[List[int]] = None
+    sampling_distribution_seeded: Optional[List[bool]] = None
 
     # CPU request flags and their derived device indices. The flags make batch
     # filtering cheap; the indices keep sampler work limited to opted-in rows.
@@ -350,6 +353,13 @@ class SamplingBatchInfo:
             min_ps=min_ps,
             sampling_seed=sampling_seed,
             rows_with_seed=rows_with_seed,
+            sampling_distribution_samples=[
+                r.sampling_distribution_samples for r in reqs
+            ],
+            sampling_distribution_seeds=[r.sampling_distribution_seed for r in reqs],
+            sampling_distribution_seeded=[
+                r.sampling_params.sampling_seed is not None for r in reqs
+            ],
             need_top_p_sampling=any(r.sampling_params.top_p != 1.0 for r in reqs),
             need_min_p_sampling=any(r.sampling_params.min_p > 0 for r in reqs),
             **_top_k_flags([r.sampling_params.top_k for r in reqs]),
@@ -540,6 +550,17 @@ class SamplingBatchInfo:
             if value is not None:
                 setattr(self, item, value[keep_indices_device])
 
+        if self.sampling_distribution_samples is not None:
+            self.sampling_distribution_samples = [
+                self.sampling_distribution_samples[i] for i in keep_indices
+            ]
+            self.sampling_distribution_seeds = [
+                self.sampling_distribution_seeds[i] for i in keep_indices
+            ]
+        if self.sampling_distribution_seeded is not None:
+            self.sampling_distribution_seeded = [
+                self.sampling_distribution_seeded[i] for i in keep_indices
+            ]
         if self.watermark_candidates_host is not None:
             self.watermark_candidates_host = [
                 self.watermark_candidates_host[index] for index in keep_indices
@@ -621,6 +642,19 @@ class SamplingBatchInfo:
 
         self_len = len(self)
         other_len = len(other)
+        if (
+            self.sampling_distribution_samples is not None
+            or other.sampling_distribution_samples is not None
+        ):
+            self.sampling_distribution_samples = (
+                self.sampling_distribution_samples or [0] * self_len
+            ) + (other.sampling_distribution_samples or [0] * other_len)
+            self.sampling_distribution_seeds = (
+                self.sampling_distribution_seeds or [0] * self_len
+            ) + (other.sampling_distribution_seeds or [0] * other_len)
+            self.sampling_distribution_seeded = (
+                self.sampling_distribution_seeded or [False] * self_len
+            ) + (other.sampling_distribution_seeded or [False] * other_len)
 
         # Merge logit bias - note this has to come before the temperatures tensor update! Otherwise will cause crashes.
         # See note below on len(self) and len(other).
