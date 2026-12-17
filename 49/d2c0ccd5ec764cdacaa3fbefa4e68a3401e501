@@ -1,0 +1,33 @@
+python/sglang/srt/managers/io_struct.py
+  s_09e20f2a991141::t_2508d27afb7989 1386-1387
+python/sglang/srt/managers/schedule_batch.py
+  s_09e20f2a991141::t_712b4670afdc0d 446-447,700-701
+python/sglang/srt/managers/scheduler.py
+  s_09e20f2a991141::t_5043a11ecfef0f 3412-3413
+python/sglang/srt/sampling/distribution_samples.py
+  s_09e20f2a991141::t_97b35df547e25f 1-64
+python/sglang/srt/sampling/sampling_batch_info.py
+  s_09e20f2a991141::t_dadcb5ea87c728 149-151,356-362,553-563,645-657
+python/sglang/srt/session/session_controller.py
+  s_09e20f2a991141::t_e4be130bc588b9 257-258
+test/registered/unit/sampling/test_distribution_samples.py
+  s_09e20f2a991141::t_7a8526324a5482 1-96
+test/registered/unit/sampling/test_sampling_batch_info.py
+  s_09e20f2a991141::t_9b93721b030ac3 768-769,788-804
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "49d2c0ccd5ec764cdacaa3fbefa4e68a3401e501",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
