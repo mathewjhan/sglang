@@ -6,14 +6,29 @@ python/sglang/srt/managers/scheduler.py
   s_09e20f2a991141::t_4e401c52d193c6 3412-3413
 python/sglang/srt/sampling/distribution_samples.py
   s_09e20f2a991141::t_5d0aa02a604753 1-64
+  s_09e20f2a991141::t_dcb34870fb823f 17-19,23
+  s_09e20f2a991141::t_d9b67c870f402c 17-19,23
+  s_09e20f2a991141::t_c32d862d76992f 17-19,23
 python/sglang/srt/sampling/sampling_batch_info.py
   s_09e20f2a991141::t_d6f21f2df10162 149-151,356-362,553-563,645-657
+  s_09e20f2a991141::t_e895dcee33e6dc 151,360-362,560-563,655-657
+  s_09e20f2a991141::t_d9b67c870f402c 151,360-362,560-563,655-657
+  s_09e20f2a991141::t_e7bcdbf4040f26 151,360-362,560-563,655-657
 python/sglang/srt/session/session_controller.py
   s_09e20f2a991141::t_988df2db1cff5f 257-258
 test/registered/unit/sampling/test_distribution_samples.py
   s_09e20f2a991141::t_eab85f7dbb68ee 1-96
+  s_09e20f2a991141::t_ba4756177317dc 31-33,38-39,42
+  s_09e20f2a991141::t_d9b67c870f402c 31-33,38-39,42
+  s_09e20f2a991141::t_5f87d299d8c3da 33
+  s_09e20f2a991141::t_34a8005f6641ab 31-32,38-39,42
 test/registered/unit/sampling/test_sampling_batch_info.py
   s_09e20f2a991141::t_b5a0561711a60f 768-769,788-804
+  s_09e20f2a991141::t_d9046c8c5aafac 793,803
+  s_09e20f2a991141::t_d9b67c870f402c 793,803
+  s_09e20f2a991141::t_63da6672546f8e 793,803
+python/sglang/srt/sampling/sampling_mask.py
+  s_09e20f2a991141::t_0fea89d17d4cca 68,109-110,112-113
 ---
 {
   "schema_version": "authorship/3.0.0",
