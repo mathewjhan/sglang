@@ -1,9 +1,22 @@
 python/sglang/kernels/ops/sampling/distribution.py
   s_09e20f2a991141::t_95afb473becbc6 1-128
+  s_09e20f2a991141::t_5fef3e9f824f43 9,18,90-91,94-99,108,110
 python/sglang/srt/sampling/distribution_samples.py
   s_09e20f2a991141::t_bb760a4d5e664b 25,152-173
+  s_09e20f2a991141::t_2ec7b72d32a024 141-142
+  s_09e20f2a991141::t_b96ec504f83ddd 6,23,26-28,126-132,133-140,143-156,158-182
+  s_09e20f2a991141::t_41abaaf4daec7a 183-184
+  s_09e20f2a991141::t_ee6bf443574cab 157
 test/registered/sampling/test_sampling_mask.py
   s_09e20f2a991141::t_6a9ca116fb6497 72-124
+  s_09e20f2a991141::t_ee6bf443574cab 81,86,88,102-103,105,110,115-116
+test/registered/unit/sampling/test_distribution_samples.py
+  s_09e20f2a991141::t_b9f4c8d9fc4495 194-198
+  s_09e20f2a991141::t_10c59b83c9ee2d 136,143,149-150,154,157,162,166-167,176-182,184
+  s_09e20f2a991141::t_2ec7b72d32a024 137-138,144-148,151,153,155-156,158-161,163-165,172-173,175,185-190,199-200
+python/sglang/srt/layers/sampler.py
+  s_09e20f2a991141::t_b96ec504f83ddd 32,37,332-333
+  s_09e20f2a991141::t_984ec49f3bfcef 2,329
 ---
 {
   "schema_version": "authorship/3.0.0",

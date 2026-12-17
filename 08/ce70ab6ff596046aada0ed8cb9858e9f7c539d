@@ -1,13 +1,21 @@
 python/sglang/srt/managers/scheduler.py
   s_09e20f2a991141::t_af921e38fb8174 3623-3626,3628-3635
+  s_09e20f2a991141::t_57f866c86c0d5e 3623-3626,3628,3630-3635
+  s_09e20f2a991141::t_16229e8874b831 3629
 python/sglang/srt/sampling/distribution_samples.py
   s_09e20f2a991141::t_12c9aeded0a810 80,84,86-87,91,94
+  s_09e20f2a991141::t_57f866c86c0d5e 80,84,86
 python/sglang/srt/speculative/dflash_worker_v2.py
   s_09e20f2a991141::t_a8eb7aa8dc4fec 50,159,4494-4509
+  s_09e20f2a991141::t_57f866c86c0d5e 50,159,4494-4507
+  s_09e20f2a991141::t_b136b28a9314ee 4508-4509
 python/sglang/srt/speculative/spec_sampling_mask.py
   s_09e20f2a991141::t_54d1feb3618f0b 11,59-94
+  s_09e20f2a991141::t_57f866c86c0d5e 11,59-92
+  s_09e20f2a991141::t_d4bc6f8c631ba8 93-94
 test/registered/unit/sampling/test_distribution_samples.py
   s_09e20f2a991141::t_75c0195867b7d5 259-358
+  s_09e20f2a991141::t_57f866c86c0d5e 259-358
 ---
 {
   "schema_version": "authorship/3.0.0",
