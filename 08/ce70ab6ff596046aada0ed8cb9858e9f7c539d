@@ -1,0 +1,27 @@
+python/sglang/srt/managers/scheduler.py
+  s_09e20f2a991141::t_af921e38fb8174 3623-3626,3628-3635
+python/sglang/srt/sampling/distribution_samples.py
+  s_09e20f2a991141::t_12c9aeded0a810 80,84,86-87,91,94
+python/sglang/srt/speculative/dflash_worker_v2.py
+  s_09e20f2a991141::t_a8eb7aa8dc4fec 50,159,4494-4509
+python/sglang/srt/speculative/spec_sampling_mask.py
+  s_09e20f2a991141::t_54d1feb3618f0b 11,59-94
+test/registered/unit/sampling/test_distribution_samples.py
+  s_09e20f2a991141::t_75c0195867b7d5 259-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "08ce70ab6ff596046aada0ed8cb9858e9f7c539d",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
