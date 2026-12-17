@@ -188,10 +188,12 @@ class DistributionSamplesOutput(msgspec.Struct, frozen=True):
         seeds: list[int],
         positions: torch.Tensor,
         token_ids: torch.Tensor | None = None,
+        num_positions: torch.Tensor | None = None,
     ) -> DeviceAuxiliaryOutput:
+        lengths = None if num_positions is None else num_positions.tolist()
         groups = defaultdict(list)
         for row, count in enumerate(counts):
-            length = weights.shape[1]
+            length = weights.shape[1] if lengths is None else lengths[row]
             if count and length:
                 groups[count, length].append(row)
 
