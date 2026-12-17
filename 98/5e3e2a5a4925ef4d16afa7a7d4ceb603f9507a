@@ -1,0 +1,23 @@
+python/sglang/srt/managers/tokenizer_manager.py
+  s_09e20f2a991141::t_e858daa52725b3 3459-3463
+python/sglang/srt/sampling/distribution_samples.py
+  s_09e20f2a991141::t_6c061b3d122ef1 25,232,246-247,251-257
+python/sglang/srt/sampling/sampling_mask.py
+  s_09e20f2a991141::t_2e9fe443ffa458 69,79-84,97,106-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "985e3e2a5a4925ef4d16afa7a7d4ceb603f9507a",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
