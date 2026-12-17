@@ -1,0 +1,23 @@
+python/sglang/srt/layers/sampler.py
+  s_09e20f2a991141::t_0f75a0e12d9db3 26-30,427,452-461,463-465,844-851
+python/sglang/srt/layers/sampling_renorm.py
+  s_09e20f2a991141::t_4b8428003c7f48 94-130,132-133,137
+test/registered/sampling/test_sampling_mask.py
+  s_09e20f2a991141::t_1107c43e96ba10 290-291,299,301,304,306
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6e3e0c32ecea53251cbd3994f49ab8a6580b6070",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
