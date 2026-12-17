@@ -51,6 +51,7 @@ def _handle_pd_request(mode, req):
         bootstrap_port=1,
         bootstrap_room=9,
     )
+    req.sampling_distribution_samples = 0
     req.exit_via = req.send_via = req.kv.retraction_backup = None
     req.kv.holds_kv = req.kv.holds_mamba = False
     with (
@@ -166,6 +167,7 @@ class TestSchedulerSamplingMaskValidation(CustomTestCase):
                     # The default top_k is invalid together with a sampling mask.
                     sampling_params=SamplingParams(max_new_tokens=8),
                     return_sampling_mask=name == "sampling_mask",
+                    sampling_distribution_samples=0,
                     return_logprob=False,
                     return_hidden_states=False,
                     pp_prefetch_ticketed=False,

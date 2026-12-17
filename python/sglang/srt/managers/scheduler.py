@@ -3604,6 +3604,27 @@ class Scheduler(
             )
             return
 
+        if req.sampling_distribution_samples:
+            if (
+                get_parallel().pp_size > 1
+                or self.disaggregation_mode != DisaggregationMode.NULL
+                or self.rust_server is not None
+                or req.sampling_params.beam_width not in (None, 1)
+                or get_exec().kernel.sampling_backend
+                not in ("flashinfer", "pytorch", "intel_xpu")
+            ):
+                self._reject_bad_request(
+                    req,
+                    "sampling_distribution_samples requires PP=1, Python serving, "
+                    "and the flashinfer/pytorch/intel_xpu sampling backend",
+                )
+                return
+            if not self.spec_algorithm.is_none():
+                self._reject_bad_request(
+                    req,
+                    "sampling_distribution_samples does not support speculative decoding",
+                )
+                return
         if req.return_sampling_mask:
             if (
                 self.disaggregation_mode != DisaggregationMode.NULL

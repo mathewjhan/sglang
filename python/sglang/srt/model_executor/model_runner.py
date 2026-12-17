@@ -107,6 +107,7 @@ from sglang.srt.layers.offloader import (
 from sglang.srt.layers.sampler import create_sampler
 from sglang.srt.lora.lora_manager import LoRAManager, init_lora_cuda_graph_moe_buffers
 from sglang.srt.lora.lora_registry import LoRARef
+from sglang.srt.managers.auxiliary_output import append_auxiliary_output
 from sglang.srt.managers.schedule_batch import sanity_check_mm_pad_shift_value
 from sglang.srt.mem_cache import kv_cache_dtype
 from sglang.srt.mem_cache.allocator import BaseTokenToKVPoolAllocator
@@ -2383,9 +2384,9 @@ class ModelRunner:
                 ),
             )
         if observer_state is not None:
-            logits_output.auxiliary_device_output = observer.after_sample(
-                observer_state,
-                next_token_ids,
+            logits_output.auxiliary_device_output = append_auxiliary_output(
+                logits_output.auxiliary_device_output,
+                observer.after_sample(observer_state, next_token_ids),
             )
         if (c := self.canary_manager) is not None:
             c.on_sampled(

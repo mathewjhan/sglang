@@ -1,4 +1,5 @@
 import logging
+from dataclasses import replace
 from functools import partial
 from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
 
@@ -28,7 +29,13 @@ from sglang.srt.layers.sampling_renorm import (
     min_p_weights,
     torch_filtered_weights,
 )
+from sglang.srt.managers.auxiliary_output import append_auxiliary_output
 from sglang.srt.runtime_context import get_exec, get_parallel, get_server_args
+from sglang.srt.sampling.distribution_samples import (
+    DistributionSamplesOutput,
+    distribution_weights,
+    sample_response_and_distribution,
+)
 from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
 from sglang.srt.sampling.sampling_params import TOP_K_ALL
 from sglang.srt.true_on_policy import is_true_on_policy_enabled
@@ -181,6 +188,15 @@ class Sampler(nn.Module):
             logprob_logits: Optional pre-watermark logits for returned log probabilities.
         """
         logits = logits_output.next_token_logits
+        collect_distribution = any(sampling_info.sampling_distribution_samples or [])
+        if collect_distribution and self.use_log_softmax_logprob:
+            raise ValueError(
+                "sampling_distribution_samples does not support true-on-policy sampling"
+            )
+        if collect_distribution and self.use_ascend_backend:
+            raise ValueError(
+                "The Ascend sampling backend does not support sampling_distribution_samples"
+            )
         maybe_detect_nan(logits, "sampler: next_token_logits")
         _trace_e2e_sampler(
             "forward_enter",
@@ -213,6 +229,7 @@ class Sampler(nn.Module):
             sampling_info.sampling_support_logprobs_capture_indices
         )
         sampling_mask_capture = None
+        distribution_output = None
 
         if sampling_info.is_all_greedy:
             _trace_e2e_sampler("greedy_enter")
@@ -305,12 +322,21 @@ class Sampler(nn.Module):
                     sampler_softmax(logits, out=logits)
                 probs = logits
 
-                batch_next_token_ids, sampling_mask_capture = self._sample_from_probs(
-                    probs,
-                    sampling_info,
-                    positions,
-                    simple_sampling_case,
-                )
+                if collect_distribution:
+                    batch_next_token_ids, sampling_mask_capture, distribution_output = (
+                        self._sample_with_distribution(
+                            probs, sampling_info, positions, simple_sampling_case
+                        )
+                    )
+                else:
+                    batch_next_token_ids, sampling_mask_capture = (
+                        self._sample_from_probs(
+                            probs,
+                            sampling_info,
+                            positions,
+                            simple_sampling_case,
+                        )
+                    )
                 if (
                     return_logprob
                     and not SGLANG_RETURN_ORIGINAL_LOGPROB
@@ -340,6 +366,21 @@ class Sampler(nn.Module):
         self._sync_token_ids_across_tp(batch_next_token_ids, sampling_info)
         _trace_e2e_sampler("token_sync_returned")
 
+        if collect_distribution and sampling_info.is_all_greedy:
+            distribution_output = DistributionSamplesOutput.from_probs(
+                weights=torch.ones_like(
+                    batch_next_token_ids[:, None, None], dtype=torch.float32
+                ),
+                counts=sampling_info.sampling_distribution_samples,
+                seeds=sampling_info.sampling_distribution_seeds,
+                positions=positions,
+                token_ids=batch_next_token_ids[:, None, None],
+            )
+        if distribution_output is not None:
+            logits_output.auxiliary_device_output = append_auxiliary_output(
+                logits_output.auxiliary_device_output, distribution_output
+            )
+
         if return_sampling_mask:
             assert sampling_mask_batch_indices is not None
             if sampling_info.is_all_greedy:
@@ -365,6 +406,47 @@ class Sampler(nn.Module):
 
         _trace_e2e_sampler("forward_returned")
         return batch_next_token_ids
+
+    def _sample_with_distribution(
+        self, probs, sampling_info, positions, simple_sampling_case
+    ):
+        rows = sampling_info.sampling_mask_batch_indices
+        responses = capture = None
+        if 0 in sampling_info.sampling_distribution_samples:
+            native_info = sampling_info
+            if rows is not None and rows.numel() < len(probs):
+                # MC can use any row. Capture every row once, then return only the requested masks.
+                native_info = replace(
+                    sampling_info,
+                    sampling_mask_batch_indices=torch.arange(
+                        len(probs), device=probs.device
+                    ),
+                )
+            responses, capture = self._sample_from_probs(
+                probs, native_info, positions, simple_sampling_case
+            )
+
+        if capture is not None:
+            weights, token_ids = capture.weights, capture.token_ids
+        elif simple_sampling_case:
+            weights, token_ids = probs, None
+        else:
+            weights, token_ids = distribution_weights(
+                probs, sampling_info, get_exec().kernel.sampling_backend
+            )
+        responses, output = sample_response_and_distribution(
+            weights, sampling_info, positions, responses=responses, token_ids=token_ids
+        )
+        if rows is not None:
+            capture = _SamplingMaskCapture(
+                _select_sampling_mask_rows(weights, rows),
+                _select_sampling_mask_rows(token_ids, rows)
+                if token_ids is not None
+                else None,
+                None,
+                rows,
+            )
+        return responses, capture, output
 
     def _sample_from_probs(
         self,
