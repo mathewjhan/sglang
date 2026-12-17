@@ -287,6 +287,8 @@ class TestSamplingMaskCapture(CustomTestCase):
 
     @unittest.skipIf(is_hip(), "FlashInfer is not available on ROCm")
     def test_flashinfer_capture_only_materializes_requested_rows(self):
+        from sglang.srt.layers import sampling_renorm
+
         batch_size = 4
         requested_rows = [1, 3]
         probs = torch.tensor([[0.4, 0.2, 0.2, 0.1, 0.1]], device="cuda").repeat(
@@ -294,14 +296,14 @@ class TestSamplingMaskCapture(CustomTestCase):
         )
         with (
             patch.object(
-                sampler_module,
+                sampling_renorm,
                 "top_k_renorm_prob",
-                wraps=sampler_module.top_k_renorm_prob,
+                wraps=sampling_renorm.top_k_renorm_prob,
             ) as top_k_mock,
             patch.object(
-                sampler_module,
+                sampling_renorm,
                 "top_p_renorm_prob",
-                wraps=sampler_module.top_p_renorm_prob,
+                wraps=sampling_renorm.top_p_renorm_prob,
             ) as top_p_mock,
         ):
             sampled, capture = self._sample(
