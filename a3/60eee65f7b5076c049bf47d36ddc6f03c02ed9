@@ -1,0 +1,29 @@
+python/sglang/srt/layers/sampler.py
+  s_09e20f2a991141::t_f7ed22567ec029 37,414-426,437-438
+python/sglang/srt/sampling/distribution_samples.py
+  s_09e20f2a991141::t_dcb34870fb823f 5-7,20-27,39,67-68,71-119,121,125-175,178-180,192,194,197-204,206-208,210-213,217
+python/sglang/srt/sampling/sampling_batch_info.py
+  s_09e20f2a991141::t_e895dcee33e6dc 151,360-362,560-563,655-657
+python/sglang/srt/speculative/spec_sampling_mask.py
+  s_09e20f2a991141::t_970a6f81557be4 10,69
+test/registered/unit/sampling/test_distribution_samples.py
+  s_09e20f2a991141::t_ba4756177317dc 5,28,87-88,92-100,103,106-189,191-205,208-214,218-220,222-223,227-230,232,235-270,277-279,284-285,288,441-445,447-449,460
+test/registered/unit/sampling/test_sampling_batch_info.py
+  s_09e20f2a991141::t_d9046c8c5aafac 793,803
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a360eee65f7b5076c049bf47d36ddc6f03c02ed9",
+  "prompts": {},
+  "sessions": {
+    "s_09e20f2a991141": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f44-6fcc-7542-9276-dbb345c280de",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Mathew Han <mathewjhan@gmail.com>"
+    }
+  }
+}
